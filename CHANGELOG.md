@@ -2,6 +2,10 @@
 
 ## [Unreleased][unreleased]
 
+### Improvements
+
+- Update development dependencies.
+
 ## [2.2.2][] - 2025-05-24
 
 - Add node.js 23 and 24 to CI
