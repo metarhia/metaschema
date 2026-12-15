@@ -2,6 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert');
+const vm = require('node:vm');
 
 const { Schema } = require('../metaschema.js');
 
@@ -323,10 +324,10 @@ test('Collections: nested object', () => {
 
   assert.strictEqual(sch1.check({ key: ['hello', 'there'] }).valid, true);
   assert.strictEqual(sch1.check({ key: 'hello' }).valid, false);
-  assert.strictEqual(sch1.check({}).valid, false);
+  assert.strictEqual(sch1.check({}).valid, true);
   assert.strictEqual(sch2.check({ key: ['hello', 'there'] }).valid, true);
   assert.strictEqual(sch2.check({ key: 'hello' }).valid, false);
-  assert.strictEqual(sch2.check({}).valid, false);
+  assert.strictEqual(sch2.check({}).valid, true);
   assert.strictEqual(
     sch3.check({ key: [{ key: { key: { name: 'Georg' } } }] }).valid,
     true,
@@ -337,4 +338,70 @@ test('Collections: nested object', () => {
   );
   assert.strictEqual(sch4.check({}).valid, true);
   assert.strictEqual(sch4.fields.required, false);
+});
+
+test('Collections: required controls presence and length controls size', () => {
+  const cases = [
+    [{ array: 'number' }, [], [1], [1, 2]],
+    [{ set: 'number' }, new Set(), new Set([1]), new Set([1, 2])],
+    [{ object: { string: 'number' } }, {}, { a: 1 }, { a: 1, b: 2 }],
+    [
+      { map: { string: 'number' } },
+      new Map(),
+      new Map([['a', 1]]),
+      new Map([
+        ['a', 1],
+        ['b', 2],
+      ]),
+    ],
+  ];
+  for (const [def, empty, one, two] of cases) {
+    const required = Schema.from({ items: def });
+    assert.strictEqual(required.check({}).valid, false);
+    assert.strictEqual(required.check({ items: null }).valid, false);
+    assert.strictEqual(required.check({ items: empty }).valid, true);
+    const bounded = Schema.from({ ...def, length: [1, 1] });
+    assert.strictEqual(bounded.check(empty).valid, false);
+    assert.strictEqual(bounded.check(one).valid, true);
+    assert.strictEqual(bounded.check(two).valid, false);
+    const zero = Schema.from({ ...def, length: 0 });
+    assert.strictEqual(zero.check(empty).valid, true);
+    assert.strictEqual(zero.check(one).valid, false);
+  }
+});
+
+test('Collections: accept native collections from other contexts', () => {
+  const schema = Schema.from({
+    items: { map: { string: 'number' } },
+    tags: { set: 'string' },
+  });
+  const data = vm.runInNewContext(`({
+    items: new Map([['a', 1]]),
+    tags: new Set(['x']),
+  })`);
+  assert.strictEqual(schema.check(data).valid, true);
+  const fake = { constructor: Map, [Symbol.toStringTag]: 'Map' };
+  assert.strictEqual(schema.check({ ...data, items: fake }).valid, false);
+  const object = Schema.from({ object: { string: 'number' } });
+  for (const value of [[], new Map(), new Set(), null, new Date()]) {
+    assert.strictEqual(object.check(value).valid, false);
+  }
+});
+
+test('Collections: report all invalid keys and values with paths', () => {
+  const schema = Schema.from({ items: { map: { number: 'string' } } });
+  const items = new Map([
+    ['x', 'ok'],
+    [0, 42],
+    [1, true],
+  ]);
+  assert.deepStrictEqual(schema.check({ items }).errors, [
+    'Field "items.x" expected a key of type number',
+    'Field "items.0" not of expected type: string',
+    'Field "items.1" not of expected type: string',
+  ]);
+  const root = Schema.from({ object: { string: 'boolean' } });
+  assert.deepStrictEqual(root.check({ ready: 1 }).errors, [
+    'Field "ready" not of expected type: boolean',
+  ]);
 });

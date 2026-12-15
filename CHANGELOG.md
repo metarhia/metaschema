@@ -2,9 +2,28 @@
 
 ## [Unreleased][unreleased]
 
+### Breaking changes
+
+- Rename `Schema.detouch()` to `detach()`. Both `attach()` and `detach()`
+  now return the schema.
+- Isolate type metadata per model and expose read-only registries. When
+  namespaces overlap, the first explicit definition wins.
+- Treat required collections consistently. Empty collections are valid.
+  Use `length: { min: 1 }` to require at least one entry.
+- Interpret single references as many-to-one and `many` as one-to-many.
+  Require arrays for `many`.
+- Report nested errors with full paths and indexed tuple and reference
+  entries. Collect errors across items and skip field validators on type
+  mismatches.
+
 ### Improvements
 
-- Update development dependencies.
+- Compile field lists once and share one result across each validation.
+- Accept frozen schema definitions and native maps and sets from other
+  JavaScript contexts. Check size bounds, including zero, on collections.
+- Report missing targets and dependency cycles, handle circular input
+  data and preserve nested definitions in projections.
+- Add a standalone validation benchmark and update development dependencies.
 
 ## [2.2.2][] - 2025-05-24
 

@@ -88,3 +88,23 @@ test('Rules: length negative check', () => {
   };
   assert.strictEqual(schema.check(obj5).valid, false);
 });
+
+test('Rules: zero bounds, empty strings and numeric ranges', () => {
+  const empty = Schema.from({ type: 'string', length: 0 });
+  assert.strictEqual(empty.check('').valid, true);
+  assert.strictEqual(empty.check('x').valid, false);
+  const range = Schema.from({ type: 'number', length: [-3, 0] });
+  assert.strictEqual(range.check(0).valid, true);
+  assert.strictEqual(range.check(-4).valid, false);
+  assert.strictEqual(range.check(1).valid, false);
+  assert.throws(
+    () => Schema.from({ type: 'boolean', length: 1 }),
+    /does not support length/,
+  );
+});
+
+test('Rules: reject invalid bounds when creating the schema', () => {
+  for (const length of [{}, [3, 1], { max: '5' }, NaN]) {
+    assert.throws(() => Schema.from({ type: 'string', length }), TypeError);
+  }
+});

@@ -45,5 +45,5 @@ test('Types: prepareTypes', () => {
   const { string, number } = customTypes;
   assert.strictEqual(string.metadata.pg, types.string.metadata.pg);
   assert.strictEqual(number.metadata.pg, types.number.metadata.pg);
-  assert.strictEqual(TYPES.string.metadata.pg, 'varchar');
+  assert.strictEqual(TYPES.string.metadata.pg, undefined);
 });
