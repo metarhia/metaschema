@@ -15,6 +15,8 @@
 - Report nested errors with full paths and indexed tuple and reference
   entries. Collect errors across items and skip field validators on type
   mismatches.
+- Generate TypeScript declarations for nested schemas, collection types,
+  tuples, enum literals, scalar aliases and `bigint`.
 
 ### Improvements
 

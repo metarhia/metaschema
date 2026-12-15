@@ -43,7 +43,7 @@ test('Schema: generate ts interface', () => {
   const expected = `interface Company {
   name: string;
   addressesId: string[];
-  companyId?: string;\n}`;
+  companyId?: string | null;\n}`;
 
   const schema = new Schema('Company', raw);
   const iface = schema.toInterface();
@@ -426,6 +426,37 @@ test('Schema: validation results are independent and preserve errors', () => {
   assert.notStrictEqual(wrongType.errors, result.errors);
 });
 
+test('Schema: types for nested fields, aliases and collections', () => {
+  const model = new Model({ quantity: { js: 'bigint' } });
+  const schema = Schema.from(
+    {
+      amount: 'quantity',
+      'display-name': 'string',
+      status: { enum: ['new', 'old'] },
+      location: { latitude: 'number', longitude: 'number' },
+      flags: { set: 'boolean' },
+      lookup: { map: { string: { array: 'bigint' } } },
+      pair: ['string', '?number'],
+    },
+    [model],
+  );
+  assert.strictEqual(
+    schema.toInterface('Item'),
+    `interface Item {
+  amount: bigint;
+  "display-name": string;
+  status: "new" | "old";
+  location: { latitude: number; longitude: number; };
+  flags: Set<boolean>;
+  lookup: Map<string, Array<bigint>>;
+  pair: [string, (number | null)?];
+}`,
+  );
+  const id = Schema.from('bigint');
+  assert.strictEqual(id.toInterface('Id'), 'type Id = bigint;');
+  assert.strictEqual(id.toString(), JSON.stringify(id));
+});
+
 test('Schema: the first explicit definition wins across namespaces', () => {
   const first = new Model({ code: { js: 'number' } });
   const second = new Model({
@@ -446,4 +477,19 @@ test('Schema: an explicit schema can be optional at the root', () => {
   assert.strictEqual(schema.check(null).valid, true);
   assert.strictEqual(schema.check({ title: 'abc' }).valid, true);
   assert.strictEqual(schema.check({ title: '' }).valid, false);
+});
+
+test('Schema: TypeScript preserves nullable fields and array items', () => {
+  const schema = Schema.from({ 'tags?': { array: '?string' } });
+  assert.strictEqual(
+    schema.toInterface(),
+    `interface Schema {
+  tags?: Array<string | null | undefined> | null;
+}`,
+  );
+  const id = Schema.from('?bigint');
+  assert.strictEqual(
+    id.toInterface('Id'),
+    'type Id = bigint | null | undefined;',
+  );
 });

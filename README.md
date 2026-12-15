@@ -159,7 +159,9 @@ registries are read-only and model metadata is local to each model.
 `attach()` and `detach()` return the schema and change reference lookup
 immediately. Already constructed fields keep their types.
 
-Check `model.warnings` for unresolved references and cycles.
+Use `schema.toInterface('Team')` for one TypeScript declaration or
+`model.dts` for the model in dependency order. Scalar schemas produce type
+aliases. Check `model.warnings` for unresolved references and cycles.
 
 ### Loader Functions
 

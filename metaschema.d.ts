@@ -90,7 +90,7 @@ export class Schema {
   checkConsistency(): Array<string>;
   findReference(name: string): Schema | null;
   check(value: unknown, path?: string): ValidationResult;
-  toInterface(): string;
+  toInterface(name?: string): string;
   attach(...namespaces: Array<Model>): this;
   detach(...namespaces: Array<Model>): this;
   toString(): string;
