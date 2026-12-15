@@ -154,3 +154,91 @@ test('Model: custom type correct name using js type', () => {
   assert.strictEqual(schema.fields.data.type, 'customObject');
   assert.strictEqual(schema.check({ data: { a: 'b' } }).valid, true);
 });
+
+test('Model: nested dependency cycles and repeated preprocessing', () => {
+  const definitions = new Map([
+    ['Root', { team: 'Team' }],
+    ['Team', { members: { many: 'Member' } }],
+    ['Member', { team: 'Team', mentor: '?Member' }],
+  ]);
+  const model = new Model({}, definitions);
+  for (let i = 0; i < 2; i++) {
+    assert.deepStrictEqual([...model.order], ['Member', 'Team', 'Root']);
+    assert.deepStrictEqual(model.warnings, [
+      'Recursive dependency: Team -> Member -> Team',
+    ]);
+    model.preprocess();
+  }
+});
+
+test('Model: missing targets and all invalid members have paths', () => {
+  const definitions = new Map([
+    ['Group', { members: { many: 'User' }, owner: 'Missing' }],
+    ['User', { name: 'string' }],
+  ]);
+  const model = new Model({}, definitions);
+  const group = model.entities.get('Group');
+  const members = [{ name: 'valid' }, {}, { name: false }];
+  assert.deepStrictEqual(group.check({ members, owner: {} }).errors, [
+    'Field "Group.members[1].name" is required',
+    'Field "Group.members[2].name" not of expected type: string',
+    'Field "Group.owner" Referenced entity "Missing" is not found',
+  ]);
+  for (const value of ['', {}, null]) {
+    const { errors } = group.check({ members: value });
+    assert.strictEqual(errors[0], 'Field "Group.members" expected an array');
+  }
+});
+
+test('Model: metadata is local to each model', () => {
+  const left = new Model({ string: { metadata: { db: 'text' } } });
+  const right = new Model({ string: { metadata: { db: 'varchar' } } });
+  assert.strictEqual(left.types.string.metadata.db, 'text');
+  assert.strictEqual(right.types.string.metadata.db, 'varchar');
+  assert.strictEqual(new Model().types.string.metadata.db, undefined);
+});
+
+test('Model: projections keep nested types and resolve references', () => {
+  const model = new Model(
+    {},
+    new Map([
+      [
+        'Summary',
+        { Projection: { schema: 'Group', fields: ['info', 'users'] } },
+      ],
+      [
+        'Group',
+        {
+          info: { tags: { array: 'string' } },
+          users: { many: 'User' },
+          secret: 'string',
+        },
+      ],
+      ['User', { name: 'string' }],
+    ]),
+  );
+  const summary = model.entities.get('Summary');
+  const data = { info: { tags: ['test'] }, users: [{ name: 'A' }] };
+  assert.strictEqual(summary.check(data).valid, true);
+  assert.deepStrictEqual(
+    summary.relations,
+    new Set([{ to: 'User', type: 'one-to-many' }]),
+  );
+  summary.detach(model);
+  assert.strictEqual(summary.check(data).valid, false);
+  const group = model.entities.get('Group');
+  assert.strictEqual(group.check({ ...data, secret: 's' }).valid, true);
+});
+
+test('Model: circular data and shared children', () => {
+  const model = new Model({}, [['Tree', { children: { many: 'Tree' } }]]);
+  const tree = model.entities.get('Tree');
+  const leaf = { children: [] };
+  const data = { children: [leaf, leaf] };
+  assert.strictEqual(tree.check(data).valid, true);
+  leaf.children.push(data);
+  assert.deepStrictEqual(tree.check(data).errors, [
+    'Field "Tree.children[0].children[0]" circular reference',
+    'Field "Tree.children[1].children[0]" circular reference',
+  ]);
+});

@@ -54,6 +54,43 @@ console.log(schema.check(data));
 // Output: ValidationResult { errors: [], valid: true }
 ```
 
+### Validation
+
+Create a schema once and reuse it. MetaSchema reads the definition without
+modifying it. Each call to `check()` returns an independent result with a
+`valid` flag and an array of `errors`.
+
+```js
+const { Schema } = require('metaschema');
+
+const team = Schema.from({
+  members: { array: { name: 'string' }, length: { min: 1 } },
+  tags: { set: 'string', length: 5 },
+  scores: { map: { string: 'number' } },
+  'note?': 'string',
+});
+
+const result = team.check({
+  members: [{ name: 'Ada' }, {}],
+  tags: new Set(),
+  scores: new Map(),
+});
+
+console.log(result.errors);
+// ['Field "members[1].name" is required']
+```
+
+- Fields are required by default. Use `'note?': 'string'`, `note: '?string'`
+  or `note: { type: 'string', required: false }` for optional fields. These
+  also accept `null` and `undefined`.
+- Required collections may be empty. Use `length: { min: 1 }` to require
+  entries. A number sets the maximum, and `[min, max]` sets both bounds.
+  Bounds are inclusive. Arrays and strings use their length, sets and maps
+  use their size, and objects count their own enumerable string keys.
+- A field validator receives `(value, path)`. Return `true`, `null` or
+  `undefined` for success. Return `false`, a message or an array of messages
+  to report errors. Type mismatches skip the field validator.
+
 ### Schema Constructor
 
 ```js
@@ -94,6 +131,36 @@ const model = new Model(types, entities);
 console.log(model.dts); // Generated TypeScript definitions
 ```
 
+### References and namespaces
+
+```js
+const { Model, Schema } = require('metaschema');
+
+const directory = new Model({}, [['Person', { name: 'string' }]]);
+const team = new Schema('Team', {
+  lead: 'Person',
+  members: { many: 'Person' },
+});
+
+team.attach(directory);
+console.log(team.checkConsistency()); // []
+console.log(team.check({ lead: { name: 'Ada' }, members: [] }).valid); // true
+team.detach(directory);
+```
+
+A single reference describes a many-to-one relation. A `many` reference
+expects an array and describes a one-to-many relation. Validation uses
+the referenced objects. Generated TypeScript declarations use string IDs
+for these relations, such as `leadId` and `membersId`.
+
+Pass models to the constructor or `Schema.from()` to resolve custom field
+types during construction. The first explicit definition wins. Type
+registries are read-only and model metadata is local to each model.
+`attach()` and `detach()` return the schema and change reference lookup
+immediately. Already constructed fields keep their types.
+
+Check `model.warnings` for unresolved references and cycles.
+
 ### Loader Functions
 
 ```js
@@ -124,6 +191,12 @@ const entitySchema = new Schema('Company', {
   address: 'string',
 });
 ```
+
+## Development
+
+Run `npm test` for linting, declaration checks and tests. Run
+`node benchmark/validation.js` to measure construction and validation
+separately. Compare medians on the same machine and Node.js version.
 
 ## License & Contributors
 

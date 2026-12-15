@@ -229,3 +229,51 @@ test('Struct: json type as any plain object', () => {
   assert.strictEqual(schema.check({ name: [] }).valid, true);
   assert.strictEqual(schema.check({ name: null }).valid, false);
 });
+
+test('Structs: own fields, methods and inherited fields', () => {
+  const schema = Schema.from({ check: 'boolean', constructor: 'string' });
+  const valid = { check: true, constructor: 'A' };
+  assert.strictEqual(schema.check(valid).valid, true);
+  const inherited = Object.create(valid);
+  assert.deepStrictEqual(schema.check(inherited).errors, [
+    'Field "check" is required',
+    'Field "constructor" is required',
+  ]);
+  assert.deepStrictEqual(schema.check({ ...valid, toString: 1 }).errors, [
+    'Field "toString" is not expected',
+  ]);
+  assert.throws(
+    () => Schema.from({ id: 'string', 'id?': 'number' }),
+    /Duplicate field/,
+  );
+});
+
+test('Structs: reject invalid inputs and handle an empty schema', () => {
+  const schema = Schema.from({});
+  assert.strictEqual(schema.check(Object.create(null)).valid, true);
+  for (const data of [null, undefined, [], '', 42, new Set()]) {
+    assert.deepStrictEqual(schema.check(data, 'data').errors, [
+      'Field "data" expected an object',
+    ]);
+  }
+});
+
+test('Structs: optional nested schema with validation', () => {
+  const child = Schema.from({ age: 'number', validate: ({ age }) => age > 0 });
+  const parent = Schema.from({ child: { schema: child, required: false } });
+  assert.strictEqual(parent.check({}).valid, true);
+  assert.strictEqual(parent.check({ child: null }).valid, true);
+  assert.strictEqual(parent.check({ child: { age: 2 } }).valid, true);
+  assert.deepStrictEqual(parent.check({ child: { age: -1 } }).errors, [
+    'Field "child" validation error',
+  ]);
+});
+
+test('Structs: reject invalid nested input before custom validation', () => {
+  const schema = Schema.from({
+    child: { schema: { name: 'string', validate: (item) => item.name } },
+  });
+  assert.deepStrictEqual(schema.check({ child: null }).errors, [
+    'Field "child" expected an object',
+  ]);
+});

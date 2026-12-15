@@ -25,20 +25,30 @@ interface Relation {
   type: Cardinality;
 }
 
-interface ValidationResult {
+export interface ValidationResult {
   valid: boolean;
   errors: string[];
 }
 
-export const KIND: Array<string>;
-export const KIND_STORED: Array<string>;
-export const KIND_MEMORY: Array<string>;
-export const SCOPE: Array<string>;
-export const STORE: Array<string>;
-export const ALLOW: Array<string>;
+export type Definition = string | object;
+
+export interface SchemaType {
+  readonly type: string;
+  readonly kind: Kind;
+  readonly metadata: Readonly<Record<string, unknown>>;
+}
+
+export type TypeRegistry = Readonly<Record<string, SchemaType>>;
+
+export const KIND: readonly Kind[];
+export const KIND_STORED: readonly Kind[];
+export const KIND_MEMORY: readonly Kind[];
+export const SCOPE: readonly Scope[];
+export const STORE: readonly Store[];
+export const ALLOW: readonly Allow[];
 
 export function getKindMetadata(
-  kind: Kind,
+  kind: string,
   meta?: object,
   root?: Schema,
 ): { defs: object; metadata: object };
@@ -52,16 +62,10 @@ export function loadModel(
 export function saveTypes(outputFile: string, model: Model): Promise<void>;
 
 export class Schema {
-  static KIND: Array<string>;
-  static KIND_STORED: Array<string>;
-  static KIND_MEMORY: Array<string>;
-  static SCOPE: Array<string>;
-  static STORE: Array<string>;
-  static ALLOW: Array<string>;
+  static from(raw: Definition, namespaces?: Iterable<Model>): Schema;
+  static extractSchema(def: unknown): Schema | null;
 
-  static from(raw: object, namespaces?: Array<Model>): Schema;
-  static extractSchema(def: object): Schema | null;
-
+  required: boolean;
   kind: Kind;
   scope: Scope;
   store: Store;
@@ -75,34 +79,38 @@ export class Schema {
     serialize: Function | null;
   };
   custom: object;
-  fields: object;
+  readonly fields: object;
   name: string;
-  namespaces: Set<Model>;
+  readonly namespaces: Set<Model>;
   references: Set<string>;
   relations: Set<Relation>;
 
-  constructor(name: string, raw: object, namespaces?: Array<Model>);
-  get types(): object;
+  constructor(name: string, raw: Definition, namespaces?: Iterable<Model>);
+  get types(): TypeRegistry;
   checkConsistency(): Array<string>;
-  findReference(name: string): Schema;
+  findReference(name: string): Schema | null;
   check(value: unknown, path?: string): ValidationResult;
   toInterface(): string;
-  attach(...namespaces: Array<Model>): void;
-  detouch(...namespaces: Array<Model>): void;
+  attach(...namespaces: Array<Model>): this;
+  detach(...namespaces: Array<Model>): this;
   toString(): string;
   toJSON(): object;
-  validate(value: unknown, path: string): ValidationResult;
+  validate(value: unknown, path?: string): ValidationResult;
 }
 
 export class Model {
-  types: object;
+  readonly types: TypeRegistry;
   entities: Map<string, Schema>;
-  database: object;
+  database: object | null;
   order: Set<string>;
   warnings: Array<string>;
 
-  constructor(types: object, entities: Map<string, object>, database?: object);
+  constructor(
+    types?: object,
+    entities?: Iterable<readonly [string, Definition]>,
+    database?: object | null,
+  );
   preprocess(): void;
-  reorderEntity(name: string, base?: string): void;
+  reorderEntity(name: string): void;
   get dts(): string;
 }

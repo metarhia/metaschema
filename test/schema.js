@@ -67,7 +67,7 @@ test('Schema: namespaces', () => {
 
   const schema = new Schema('Company', raw, [model]);
   assert.deepStrictEqual(schema.namespaces, new Set([model]));
-  schema.detouch(model);
+  schema.detach(model);
   assert.deepStrictEqual(schema.namespaces, new Set());
   schema.attach(model);
   assert.deepStrictEqual(schema.namespaces, new Set([model]));
@@ -203,7 +203,7 @@ test('Schema: nested validation function', () => {
       },
     }).errors,
     [
-      'Field "field2" is not expected',
+      'Field "nested.field2" is not expected',
       'Field "nested" nested.field is required',
     ],
   );
@@ -216,7 +216,7 @@ test('Schema: nested validation function', () => {
       },
     }).errors,
     [
-      'Field "throw" is not expected',
+      'Field "nested.throw" is not expected',
       'Field "nested" validation failed Error: 42',
     ],
   );
@@ -295,7 +295,6 @@ test('Schema: custom validate on field', () => {
   const schema1 = Schema.from(defs1);
   assert.deepStrictEqual(schema1.check({ email: 12345 }).errors, [
     'Field "email" not of expected type: string',
-    'Field "email" validation failed TypeError: src.indexOf is not a function',
   ]);
   assert.deepStrictEqual(schema1.check({ email: 'ab' }).errors, [
     'Field "email" Not an Email',
@@ -379,4 +378,72 @@ test('Schema: toString, JSON.stringify', () => {
     JSON.stringify(schema),
     '{"a":{"required":true,"type":"string"}}',
   );
+});
+
+test('Schema: reuse a frozen definition with validation and indexes', () => {
+  const def = Object.freeze({
+    name: 'string',
+    byName: { unique: ['name'] },
+    validate: (data) => data.name !== 'reserved',
+  });
+  for (const schema of [Schema.from(def), Schema.from(def)]) {
+    assert.strictEqual(schema.options.validate, def.validate);
+    assert.strictEqual(schema.indexes.byName, def.byName);
+    assert.deepStrictEqual(Object.keys(schema.fields), ['name']);
+    assert.strictEqual(schema.check({ name: 'reserved' }).valid, false);
+  }
+});
+
+test('Schema: namespaces are live and attachment is chainable', () => {
+  const first = new Model({ code: { js: 'string' } });
+  const second = new Model({ count: { js: 'number' } });
+  const schema = new Schema('Item', { code: 'code' }, [first]);
+  assert.strictEqual(schema.types, first.types);
+  schema.namespaces.add(second);
+  assert.strictEqual(schema.types.count, second.types.count);
+  assert.strictEqual(schema.detach(first), schema);
+  assert.deepStrictEqual(schema.checkConsistency(), [
+    'Warning: type "code" is not found in "Item"',
+  ]);
+  assert.strictEqual(schema.attach(first).detach(second), schema);
+  assert.deepStrictEqual(schema.checkConsistency(), []);
+  assert.strictEqual(schema.types, first.types);
+});
+
+test('Schema: validation results are independent and preserve errors', () => {
+  const schema = Schema.from({
+    x: { type: 'string', validate: () => [new Error('bad'), 'Fields differ'] },
+  });
+  const wrongType = schema.check({ x: 1 });
+  assert.deepStrictEqual(wrongType.errors, [
+    'Field "x" not of expected type: string',
+  ]);
+  const result = schema.check({ x: 'value' });
+  assert.deepStrictEqual(result.errors, [
+    'Field "x" Error: bad',
+    'Field "x" Fields differ',
+  ]);
+  assert.notStrictEqual(wrongType.errors, result.errors);
+});
+
+test('Schema: the first explicit definition wins across namespaces', () => {
+  const first = new Model({ code: { js: 'number' } });
+  const second = new Model({
+    code: { js: 'string' },
+    string: { metadata: { db: 'text' } },
+  });
+  const schema = Schema.from({ value: 'code' }, [first, second]);
+  assert.strictEqual(schema.check({ value: 1 }).valid, true);
+  assert.strictEqual(schema.types.string.metadata.db, 'text');
+  assert.strictEqual(schema.detach(first).types.code, second.types.code);
+});
+
+test('Schema: an explicit schema can be optional at the root', () => {
+  const schema = Schema.from({
+    'schema?': { title: 'string' },
+    validate: ({ title }) => title !== '',
+  });
+  assert.strictEqual(schema.check(null).valid, true);
+  assert.strictEqual(schema.check({ title: 'abc' }).valid, true);
+  assert.strictEqual(schema.check({ title: '' }).valid, false);
 });
