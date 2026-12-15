@@ -49,14 +49,14 @@
   "dependencies": {
     "js-yaml": "^5.5.0",
     "metaskills": "^1.0.5",
-    "metautil": "^5.4.0",
+    "metautil": "^5.5.2",
     "metavm": "^1.4.5"
   },
   "devDependencies": {
-    "@types/node": "^24.4.0",
-    "eslint": "^9.35.0",
-    "eslint-config-metarhia": "^9.1.6",
-    "prettier": "^3.9.6",
-    "typescript": "^5.9.2"
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "eslint-config-metarhia": "^10.0.1",
+    "prettier": "^3.10.3",
+    "typescript": "^7.0.2"
   }
 }
