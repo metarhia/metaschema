@@ -6,180 +6,48 @@ const vm = require('node:vm');
 
 const { Schema } = require('../metaschema.js');
 
-test('Collections: check collections', () => {
-  const def1 = {
-    field1: { array: 'number' },
-  };
-  const obj1 = {
-    field1: [1, 2, 3],
-  };
-  const schema1 = Schema.from(def1);
-  assert.strictEqual(schema1.check(obj1).valid, true);
-
-  const def2 = {
-    field1: { array: 'number' },
-  };
-  const obj2 = {
-    field1: ['uno', 2, 3],
-  };
-  const schema2 = Schema.from(def2);
-  assert.strictEqual(schema2.check(obj2).valid, false);
-
-  const def3 = {
-    field1: { object: { string: 'string' } },
-  };
-  const obj3 = {
-    field1: { a: 'A', b: 'B' },
-  };
-  const schema3 = Schema.from(def3);
-  assert.strictEqual(schema3.check(obj3).valid, true);
-
-  const def4 = {
-    field1: { object: { string: 'string' } },
-  };
-  const obj4 = {
-    field1: { a: 1, b: 'B' },
-  };
-  const schema4 = Schema.from(def4);
-  assert.strictEqual(schema4.check(obj4).valid, false);
-
-  const def5 = {
-    field1: { set: 'number' },
-  };
-  const obj5 = {
-    field1: new Set([1, 2, 3]),
-  };
-  const schema5 = Schema.from(def5);
-  assert.strictEqual(schema5.check(obj5).valid, true);
-
-  const def6 = {
-    field1: { set: 'number' },
-  };
-  const obj6 = {
-    field1: new Set(['uno', 2, 3]),
-  };
-  const schema6 = Schema.from(def6);
-  assert.strictEqual(schema6.check(obj6).valid, false);
-
-  const def7 = {
-    field1: { map: { string: 'string' } },
-  };
-  const obj7 = {
-    field1: new Map([
-      ['a', 'A'],
-      ['b', 'B'],
-    ]),
-  };
-  const schema7 = Schema.from(def7);
-  assert.strictEqual(schema7.check(obj7).valid, true);
-
-  const def8 = {
-    field1: { map: { string: 'string' } },
-  };
-  const obj8 = {
-    field1: new Map([
-      ['a', 1],
-      ['b', 'B'],
-    ]),
-  };
-  const schema8 = Schema.from(def8);
-  assert.strictEqual(schema8.check(obj8).valid, false);
-});
-
-test('Collections: check collections value', () => {
-  const def1 = { array: 'number' };
-  const obj1 = [1, 2, 3];
-  const schema1 = Schema.from(def1);
-  assert.strictEqual(schema1.check(obj1).valid, true);
-
-  const def2 = { array: 'number' };
-  const obj2 = ['uno', 2, 3];
-  const schema2 = Schema.from(def2);
-  assert.strictEqual(schema2.check(obj2).valid, false);
-
-  const def3 = { object: { string: 'string' } };
-  const obj3 = { a: 'A', b: 'B' };
-  const schema3 = Schema.from(def3);
-  assert.strictEqual(schema3.check(obj3).valid, true);
-
-  const def4 = { object: { string: 'string' } };
-  const obj4 = { a: 1, b: 'B' };
-  const schema4 = Schema.from(def4);
-  assert.strictEqual(schema4.check(obj4).valid, false);
-
-  const def5 = { set: 'number' };
-  const obj5 = new Set([1, 2, 3]);
-  const schema5 = Schema.from(def5);
-  assert.strictEqual(schema5.check(obj5).valid, true);
-
-  const def6 = { set: 'number' };
-  const obj6 = new Set(['uno', 2, 3]);
-  const schema6 = Schema.from(def6);
-  assert.strictEqual(schema6.check(obj6).valid, false);
-
-  const def7 = { map: { string: 'string' } };
-  const obj7 = new Map([
-    ['a', 'A'],
-    ['b', 'B'],
-  ]);
-  const schema7 = Schema.from(def7);
-  assert.strictEqual(schema7.check(obj7).valid, true);
-
-  const def8 = { map: { string: 'string' } };
-  const obj8 = new Map([
-    ['a', 1],
-    ['b', 'B'],
-  ]);
-  const schema8 = Schema.from(def8);
-  assert.strictEqual(schema8.check(obj8).valid, false);
-});
-
-test('Collections: check value with long form', () => {
-  const def1 = { type: 'array', value: 'number' };
-  const obj1 = [1, 2, 3];
-  const schema1 = Schema.from(def1);
-  assert.strictEqual(schema1.check(obj1).valid, true);
-
-  const def2 = { type: 'array', value: 'number' };
-  const obj2 = ['uno', 2, 3];
-  const schema2 = Schema.from(def2);
-  assert.strictEqual(schema2.check(obj2).valid, false);
-
-  const def3 = { type: 'object', key: 'string', value: 'string' };
-  const obj3 = { a: 'A', b: 'B' };
-  const schema3 = Schema.from(def3);
-  assert.strictEqual(schema3.check(obj3).valid, true);
-
-  const def4 = { type: 'object', key: 'string', value: 'string' };
-  const obj4 = { a: 1, b: 'B' };
-  const schema4 = Schema.from(def4);
-  assert.strictEqual(schema4.check(obj4).valid, false);
-
-  const def5 = { type: 'set', value: 'number' };
-  const obj5 = new Set([1, 2, 3]);
-  const schema5 = Schema.from(def5);
-  assert.strictEqual(schema5.check(obj5).valid, true);
-
-  const def6 = { type: 'set', value: 'number' };
-  const obj6 = new Set(['uno', 2, 3]);
-  const schema6 = Schema.from(def6);
-  assert.strictEqual(schema6.check(obj6).valid, false);
-
-  const def7 = { type: 'map', key: 'string', value: 'string' };
-  const obj7 = new Map([
-    ['a', 'A'],
-    ['b', 'B'],
-  ]);
-  const schema7 = Schema.from(def7);
-  assert.strictEqual(schema7.check(obj7).valid, true);
-
-  const def8 = { type: 'map', key: 'string', value: 'string' };
-  const obj8 = new Map([
-    ['a', 1],
-    ['b', 'B'],
-  ]);
-  const schema8 = Schema.from(def8);
-  assert.strictEqual(schema8.check(obj8).valid, false);
+test('Collections: check fields and values in short and long form', () => {
+  const cases = [
+    {
+      short: { array: 'number' },
+      long: { type: 'array', value: 'number' },
+      valid: [1, 2, 3],
+      invalid: ['uno', 2, 3],
+    },
+    {
+      short: { object: { string: 'string' } },
+      long: { type: 'object', key: 'string', value: 'string' },
+      valid: { a: 'A', b: 'B' },
+      invalid: { a: 1, b: 'B' },
+    },
+    {
+      short: { set: 'number' },
+      long: { type: 'set', value: 'number' },
+      valid: new Set([1, 2, 3]),
+      invalid: new Set(['uno', 2, 3]),
+    },
+    {
+      short: { map: { string: 'string' } },
+      long: { type: 'map', key: 'string', value: 'string' },
+      valid: new Map(Object.entries({ a: 'A', b: 'B' })),
+      invalid: new Map(Object.entries({ a: 1, b: 'B' })),
+    },
+  ];
+  for (const { short, long, valid, invalid } of cases) {
+    for (const def of [short, long]) {
+      const message = JSON.stringify(def);
+      const value = Schema.from(def);
+      assert.strictEqual(value.check(valid).valid, true, message);
+      assert.strictEqual(value.check(invalid).valid, false, message);
+      const field = Schema.from({ field1: def });
+      assert.strictEqual(field.check({ field1: valid }).valid, true, message);
+      assert.strictEqual(
+        field.check({ field1: invalid }).valid,
+        false,
+        message,
+      );
+    }
+  }
 });
 
 test('Collections: multiple nested arrays', () => {

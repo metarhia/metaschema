@@ -94,12 +94,7 @@ test('Structs: optional nested struct base object', () => {
 
 test('Structs: shorthand for optional nested struct', () => {
   const definition = {
-    struct: {
-      schema: {
-        field: 'string',
-      },
-      required: false,
-    },
+    'struct?': { field: 'string' },
   };
   const schema = Schema.from(definition);
 

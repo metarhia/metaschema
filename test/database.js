@@ -28,44 +28,33 @@ test('Database: schema Registry', () => {
     store: 'persistent',
     allow: 'write',
     parent: '',
-    indexes: {
-      persons: { many: 'Person' },
-      naturalKey: { primary: ['street', 'building', 'apartment'] },
-      altKey: { unique: ['name', 'street'] },
-    },
-    options: { validate: null, format: null, parse: null, serialize: null },
+    indexes: ['persons', 'naturalKey', 'altKey'],
     references: new Set(['string', 'Country', 'schema', 'Person']),
     relations: new Set([
       { to: 'Country', type: 'many-to-one' },
       { to: 'Person', type: 'one-to-many' },
     ]),
-    fields: {
-      name: { unique: true, required: true, type: 'string' },
-      street: { required: true, type: 'string' },
-      building: { required: true, type: 'string' },
-      apartment: { required: true, type: 'string' },
-      location: {
-        country: { one: 'Country', required: true, type: 'Country' },
-      },
-      persons: { many: 'Person', required: true, type: 'Person' },
-      addressId: { required: true, type: 'string' },
-    },
+    fields: [
+      'name',
+      'street',
+      'building',
+      'apartment',
+      'location',
+      'persons',
+      'addressId',
+    ],
     name: 'Address',
-    namespaces: new Set(),
   };
 
   const entity = new Schema('Address', raw);
   assert.strictEqual(entity.name, expected.name);
   assert.strictEqual(entity.kind, expected.kind);
+  assert.strictEqual(entity.scope, expected.scope);
   assert.strictEqual(entity.store, expected.store);
-  assert.deepStrictEqual(
-    Object.keys(entity.fields),
-    Object.keys(expected.fields),
-  );
-  assert.deepStrictEqual(
-    Object.keys(entity.indexes),
-    Object.keys(expected.indexes),
-  );
+  assert.strictEqual(entity.allow, expected.allow);
+  assert.strictEqual(entity.parent, expected.parent);
+  assert.deepStrictEqual(Object.keys(entity.fields), expected.fields);
+  assert.deepStrictEqual(Object.keys(entity.indexes), expected.indexes);
   assert.deepStrictEqual(entity.references, expected.references);
   assert.deepStrictEqual(entity.relations, expected.relations);
 
