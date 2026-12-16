@@ -77,28 +77,6 @@ const SCOPE = ['application', 'global', 'local'];
 const STORE = ['persistent', 'memory'];
 const ALLOW = ['write', 'append', 'read'];
 
-const projection = (kind, meta, root) => {
-  const { scope = 'local', store = 'memory', allow = 'write' } = meta;
-  const { schema, fields } = meta;
-  if (!schema || !Array.isArray(fields)) {
-    throw new TypeError('Projection requires a schema and an array of fields');
-  }
-  const parent = schema;
-  const metadata = { ...meta, kind, scope, store, allow, parent };
-  const entity = root?.findReference(schema);
-  if (!entity) {
-    throw new Error(`Projection parent "${schema}" is not found`);
-  }
-  const defs = Object.create(null);
-  for (const key of fields) {
-    if (!Object.hasOwn(entity.fields, key)) {
-      throw new Error(`Unknown projection field "${schema}.${key}"`);
-    }
-    defs[key] = entity.fields[key];
-  }
-  return { defs, metadata };
-};
-
 const kindStored = (kind, meta, root) => {
   const { scope = 'application', store = 'persistent', allow = 'write' } = meta;
   const metadata = { ...meta, kind, scope, store, allow };
@@ -112,6 +90,26 @@ const kindMemory = (kind, meta) => {
   const { scope = 'local', store = 'memory', allow = 'write' } = meta;
   const metadata = { ...meta, kind, scope, store, allow };
   const defs = Object.create(null);
+  return { defs, metadata };
+};
+
+const projection = (kind, meta, root) => {
+  const { defs, metadata } = kindMemory(kind, meta);
+  const { schema, fields } = meta;
+  if (!schema || !Array.isArray(fields)) {
+    throw new TypeError('Projection requires a schema and an array of fields');
+  }
+  const entity = root?.findReference(schema);
+  if (!entity) {
+    throw new Error(`Projection parent "${schema}" is not found`);
+  }
+  metadata.parent = schema;
+  for (const key of fields) {
+    if (!Object.hasOwn(entity.fields, key)) {
+      throw new Error(`Unknown projection field "${schema}.${key}"`);
+    }
+    defs[key] = entity.fields[key];
+  }
   return { defs, metadata };
 };
 
@@ -131,8 +129,6 @@ const constants = { KIND, KIND_STORED, KIND_MEMORY, SCOPE, STORE, ALLOW };
 for (const values of Object.values(constants)) Object.freeze(values);
 
 // metadata.js
-
-const OPTIONS = ['validate', 'parse', 'serialize', 'format'];
 
 class ValidationResult {
   #ancestors;
@@ -172,16 +168,13 @@ class ValidationResult {
 }
 
 class Options {
-  constructor() {
-    this.validate = null;
-    this.format = null;
-    this.parse = null;
-    this.serialize = null;
-  }
+  validate = null;
+  format = null;
+  parse = null;
+  serialize = null;
 
   extract(key, field) {
-    const isFn = typeof field === 'function';
-    const isOption = OPTIONS.includes(key) && isFn;
+    const isOption = typeof field === 'function' && Object.hasOwn(this, key);
     if (isOption) this[key] = field;
     return isOption;
   }
@@ -211,13 +204,13 @@ class SchemaMetadata {
     this.custom = custom;
   }
 
-  updateFromSchema({ references = [], relations = [] }) {
+  updateFromSchema({ references, relations }) {
     for (const ref of references) this.references.add(ref);
     for (const rel of relations) this.relations.add(rel);
   }
 
-  updateFromKind({ kind, meta, root }) {
-    const { defs, metadata } = getKindMetadata(kind, meta, root);
+  updateFromKind({ kind, meta }) {
+    const { defs, metadata } = getKindMetadata(kind, meta, this);
     this.#setMany(metadata);
     return defs;
   }
@@ -668,8 +661,6 @@ const tuple = {
 const json = {
   kind: 'struct',
 
-  construct() {},
-
   checkType(value) {
     const isObject = value !== null && typeof value === 'object';
     if (!isObject) return 'expected an object';
@@ -735,8 +726,9 @@ const typeFactory = (customTypes = {}) => {
     const override =
       builtin && PROTOTYPES[name].namedOnly && (js || rest.checkType);
     const base = builtin && !override ? name : js;
-    const proto = Object.hasOwn(PROTOTYPES, base) ? PROTOTYPES[base] : rest;
-    checkCustomType(proto);
+    const known = Object.hasOwn(PROTOTYPES, base);
+    if (!known) checkCustomType(rest);
+    const proto = known ? PROTOTYPES[base] : rest;
     types[name] = createType(name, proto, metadata, base);
   }
   return Object.freeze(types);
@@ -785,7 +777,7 @@ class Preprocessor {
       return {
         Type: types.schema,
         defs: { schema: fields },
-        kindMeta: { kind, meta, root },
+        kindMeta: { kind, meta },
       };
     }
     if (typeof source.type === 'string') {
@@ -813,8 +805,7 @@ class Preprocessor {
       };
     }
     if (!Object.hasOwn(types, type)) throw new Error(`Unknown type ${type}`);
-    const defs = source ? { ...source, required } : { required };
-    return { Type: types[type], defs };
+    return { Type: types[type], defs: { ...source, required } };
   }
 }
 
@@ -1071,9 +1062,7 @@ class Model {
     for (const pair of entities) {
       const name = pair[0];
       const entity = pair[1];
-      const first = firstKey(entity);
-      const isProjection = first === 'Projection';
-      if (isProjection) {
+      if (firstKey(entity) === 'Projection') {
         projections.push({ name, entity });
         continue;
       }
@@ -1100,9 +1089,7 @@ class Model {
     }
     if (entities.has('Identifier')) order.add('Identifier');
     for (const name of entities.keys()) {
-      const isMeta = name.startsWith('.');
-      const alreadyOrdered = order.has(name);
-      if (!isMeta && !alreadyOrdered) this.reorderEntity(name);
+      if (!name.startsWith('.')) this.reorderEntity(name);
     }
   }
 
