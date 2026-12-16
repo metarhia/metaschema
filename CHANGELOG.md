@@ -17,6 +17,8 @@
   mismatches.
 - Generate TypeScript declarations for nested schemas, collection types,
   tuples, enum literals, scalar aliases and `bigint`.
+- Throw a `TypeError` when creating a schema if the `validate` option is
+  not a function.
 
 ### Improvements
 

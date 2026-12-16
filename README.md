@@ -117,7 +117,8 @@ console.log(result.errors);
   use their size, and objects count their own enumerable string keys.
 - A field validator receives `(value, path)`. Return `true`, `null` or
   `undefined` for success. Return `false`, a message or an array of messages
-  to report errors. Type mismatches skip the field validator.
+  to report errors. Type mismatches skip the field validator. Creating
+  a schema throws a `TypeError` if the `validate` option is not a function.
 
 ### Optional and nullable fields
 

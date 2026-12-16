@@ -28,6 +28,13 @@ const formatters = {
     return value;
   },
 
+  validate: (value) => {
+    if (value !== undefined && value !== null && typeof value !== 'function') {
+      throw new TypeError('Expected a function for validate');
+    }
+    return value;
+  },
+
   type: (type, req = true) => {
     const required = !type.startsWith('?');
     if (required) return { type, required: req };
@@ -313,6 +320,8 @@ class AbstractType {
       if (key === 'root' || key === '__proto__') continue;
       if (key === 'nullable') {
         this.nullable = formatters.nullable(def.nullable);
+      } else if (key === 'validate') {
+        this.validate = formatters.validate(def.validate);
       } else if (key === 'length') {
         if (!this.rules?.includes(key)) {
           throw new TypeError(`Type "${this.type}" does not support length`);
@@ -942,6 +951,7 @@ class Schema extends SchemaMetadata {
     const { Type, defs, kindMeta } = preprocessor.parse(raw);
     this.required = defs.required ?? true;
     this.nullable = formatters.nullable(defs.nullable);
+    const validate = formatters.validate(defs.validate);
     if (Type.type !== 'schema') {
       this.kind = Type.kind;
       this.#validator = new Type(defs, preprocessor);
@@ -952,7 +962,7 @@ class Schema extends SchemaMetadata {
         throw new TypeError('Expected a schema definition');
       }
       const fields = this.extractMetadata(defs.schema);
-      if (defs.validate) this.options.validate = defs.validate;
+      if (validate) this.options.validate = validate;
       if (kindMeta) Object.assign(fields, this.updateFromKind(kindMeta));
       this.#validator = new Struct(fields, preprocessor);
     }

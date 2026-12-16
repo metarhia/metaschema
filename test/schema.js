@@ -616,3 +616,27 @@ test('Schema: explicit nullability also controls enum values', () => {
     assert.strictEqual(strict.check(value).valid, false);
   }
 });
+
+test('Schema: validate option must be a function', () => {
+  const expected = {
+    name: 'TypeError',
+    message: 'Expected a function for validate',
+  };
+  const nested = Schema.from({ name: 'string' });
+  for (const validate of ['x', 1, true, false, {}]) {
+    const definitions = [
+      { type: 'string', validate },
+      { array: 'string', validate },
+      { schema: { name: 'string' }, validate },
+      { schema: nested, validate },
+    ];
+    for (const definition of definitions) {
+      assert.throws(() => Schema.from(definition), expected);
+      assert.throws(() => Schema.from({ field: definition }), expected);
+    }
+  }
+  const optional = Schema.from({ type: 'string', validate: undefined });
+  assert.strictEqual(optional.check('value').valid, true);
+  const record = Schema.from({ name: 'string', validate: 'string' });
+  assert.strictEqual(record.check({ name: 'a', validate: 'b' }).valid, true);
+});
