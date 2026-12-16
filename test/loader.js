@@ -37,42 +37,13 @@ test('Loader: loadModel, projection', async () => {
   assert.strictEqual(typeof model.types, 'object');
   assert.strictEqual(typeof model.database, 'object');
   const Projection = model.entities.get('Signin');
-  assert.strictEqual(Projection.fields.login.type, Account.fields.login.type);
-  assert.strictEqual(
-    Projection.fields.login.required,
-    Account.fields.login.required,
-  );
-  assert.strictEqual(
-    Projection.fields.login.unique,
-    Account.fields.login.unique,
-  );
-  assert.strictEqual(
-    Projection.fields.password.type,
-    Account.fields.password.type,
-  );
-  assert.strictEqual(
-    Projection.fields.password.required,
-    Account.fields.password.required,
-  );
   const EarlyProjection = model.entities.get('Aaa');
-  assert.strictEqual(
-    Projection.fields.login.type,
-    EarlyProjection.fields.login.type,
-  );
-  assert.strictEqual(
-    Projection.fields.login.required,
-    EarlyProjection.fields.login.required,
-  );
-  assert.strictEqual(
-    Projection.fields.login.unique,
-    EarlyProjection.fields.login.unique,
-  );
-  assert.strictEqual(
-    Projection.fields.password.type,
-    EarlyProjection.fields.password.type,
-  );
-  assert.strictEqual(
-    Projection.fields.password.required,
-    EarlyProjection.fields.password.required,
-  );
+  for (const { fields } of [Projection, EarlyProjection]) {
+    for (const name of ['login', 'password']) {
+      const { type, required, unique } = Account.fields[name];
+      assert.strictEqual(fields[name].type, type);
+      assert.strictEqual(fields[name].required, required);
+      assert.strictEqual(fields[name].unique, unique);
+    }
+  }
 });
