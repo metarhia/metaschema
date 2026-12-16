@@ -15,6 +15,32 @@ Metadata schema and interface (contract) definition language
 $ npm i metaschema
 ```
 
+### Browser modules
+
+Bundlers that honor the `browser` field select the ESM build when you
+import from `metaschema`. You can also import the browser API and its
+TypeScript declarations explicitly from `metaschema/metaschema.mjs`.
+The module exports `Schema`, `Model`, `getKindMetadata` and the schema
+constants. File and script loaders are available only in Node.js.
+
+For a static site, serve the two browser modules in the same directory.
+MetaSchema imports Metautil from `./metautil.js`.
+
+```sh
+mkdir -p public
+cp node_modules/metaschema/metaschema.mjs public/metaschema.js
+cp node_modules/metautil/metautil.mjs public/metautil.js
+```
+
+```html
+<script type="module">
+  import { Schema } from './metaschema.js';
+
+  const item = Schema.from({ count: { type: 'integer', min: 0 } });
+  console.log(item.check({ count: 1 }).valid);
+</script>
+```
+
 ## Examples
 
 ### Basic Schema Usage
@@ -267,8 +293,12 @@ const entitySchema = new Schema('Company', {
 
 ## Development
 
-Run `npm test` for linting, declaration checks and tests. Run
-`node benchmark/validation.js` to measure construction and validation
+Run `npm run build` after changing browser code. The build uses
+`metarhia-build` and the module order in `build.json`. Commit the generated
+`metaschema.mjs` with the sources. `npm test` compares it with a fresh
+build, checks the browser API and runs linting, type checks and tests.
+
+Run `node benchmark/validation.js` to measure construction and validation
 separately. Compare medians on the same machine and Node.js version.
 
 ## License & Contributors

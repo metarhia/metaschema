@@ -20,6 +20,8 @@
 
 ### Improvements
 
+- Build the browser entry with `metarhia-build` and ship `metaschema.mjs`
+  with TypeScript declarations. Verify the generated module in tests.
 - Add `nullable` for independent control of null and field presence.
   Optional declarations still accept explicit `undefined`, including in
   generated TypeScript with `exactOptionalPropertyTypes`.

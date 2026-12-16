@@ -6,5 +6,5 @@
     "noEmit": true,
     "preserveWatchOutput": true
   },
-  "include": ["*.d.ts"]
+  "include": ["*.d.ts", "*.d.mts"]
 }
