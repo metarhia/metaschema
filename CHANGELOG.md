@@ -36,6 +36,7 @@
   JavaScript contexts. Check size bounds, including zero, on collections.
 - Report missing targets and dependency cycles, handle circular input
   data and preserve nested definitions in projections.
+- Run the `validate` option of a root definition that wraps another schema.
 - Add a standalone validation benchmark and update development dependencies.
 
 ## [2.2.2][] - 2025-05-24

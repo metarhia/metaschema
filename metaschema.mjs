@@ -957,6 +957,7 @@ class Schema extends SchemaMetadata {
       this.#validator = new Type(defs, preprocessor);
     } else if (defs.schema instanceof Schema) {
       this.#validator = defs.schema;
+      if (validate) this.options.validate = validate;
     } else {
       if (!isRecord(defs.schema)) {
         throw new TypeError('Expected a schema definition');
@@ -1019,7 +1020,8 @@ class Schema extends SchemaMetadata {
       const checked = checkEmpty(this, source, path, result);
       if (checked) return checked;
     }
-    if (this.options.validate && isRecord(source)) {
+    const isWrapper = this.#validator instanceof Schema;
+    if (this.options.validate && (isWrapper || isRecord(source))) {
       this.validate(source, path, result);
     }
     if (this.relations.size && this.#validator instanceof Struct) {
