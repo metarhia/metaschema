@@ -770,7 +770,7 @@ class Preprocessor {
       return { Type: types.schema, defs };
     }
     const first = firstKey(source);
-    if (isFirstUpper(first)) {
+    if (first && isFirstUpper(first)) {
       const { [first]: meta, ...fields } = source;
       const kind = toLowerCamel(first);
       return {
