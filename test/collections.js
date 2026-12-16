@@ -405,3 +405,125 @@ test('Collections: report all invalid keys and values with paths', () => {
     'Field "ready" not of expected type: boolean',
   ]);
 });
+
+test('Collections: validate dictionary names and nested service limits', () => {
+  const name = (key) => /^[^./]+$/.test(key) || 'invalid name';
+  const timeout = {
+    type: 'integer',
+    min: 0,
+    max: 2147483647,
+    nullable: false,
+  };
+  const methods = {
+    type: 'object',
+    key: name,
+    value: { 'timeout?': timeout },
+  };
+  const schema = new Schema('services', {
+    units: { type: 'object', key: name, value: { methods } },
+  });
+  const check = (entries) =>
+    schema.check({ units: { chat: { methods: entries } } });
+  const path = 'services.units.chat.methods';
+  assert.strictEqual(check({}).valid, true);
+  assert.strictEqual(check({ send: { timeout: 0 } }).valid, true);
+  assert.strictEqual(check({ send: {} }).valid, true);
+  assert.deepStrictEqual(check([]).errors, [
+    `Field "${path}" expected an object`,
+  ]);
+  for (const timeout of [null, 2147483648]) {
+    const result = check({ send: { timeout } });
+    assert.strictEqual(result.valid, false);
+    assert.ok(result.errors[0].startsWith(`Field "${path}.send.timeout" `));
+  }
+  assert.deepStrictEqual(check({ send: { typo: 1 } }).errors, [
+    `Field "${path}.send.typo" is not expected`,
+  ]);
+  assert.deepStrictEqual(check({ 'a.b': {}, 'x/y': {}, '': {} }).errors, [
+    `Field "${path}["a.b"]" invalid name`,
+    `Field "${path}.x/y" invalid name`,
+    `Field "${path}[""]" invalid name`,
+  ]);
+});
+
+test('Collections: count and check own dictionary keys in one pass', () => {
+  const schema = Schema.from({
+    type: 'object',
+    key: { type: 'string', length: [1, 5] },
+    value: 'callable',
+    length: { min: 1, max: 2 },
+  });
+  const handler = () => true;
+  const data = Object.create({ inherited: 1 });
+  let scans = 0;
+  const source = new Proxy(data, {
+    ownKeys(target) {
+      scans++;
+      return Reflect.ownKeys(target);
+    },
+  });
+  assert.strictEqual(schema.check(source).valid, false);
+  data.read = handler;
+  assert.strictEqual(schema.check(source).valid, true);
+  data.write = handler;
+  assert.strictEqual(schema.check(source).valid, true);
+  data.list = handler;
+  assert.strictEqual(schema.check(source).valid, false);
+  assert.strictEqual(scans, 4);
+  assert.deepStrictEqual(schema.check({ longer: handler }, 'api').errors, [
+    'Field "api.longer" exceeds the maximum length',
+  ]);
+  assert.strictEqual(
+    schema.toInterface('Api'),
+    'type Api = Record<string, Function>;',
+  );
+});
+
+test('Collections: declared dictionary keys across realms', () => {
+  const def = { type: 'object', value: 'integer' };
+  const key = { enum: ['constructor', '__proto__', 'toString'] };
+  for (const rule of [key, Schema.from(key)]) {
+    const schema = Schema.from({ ...def, key: rule });
+    const empty = Object.create(null);
+    Object.assign(empty, { ['__proto__']: 1 });
+    const foreign = vm.runInNewContext('({ constructor: 1, toString: 2 })');
+    assert.strictEqual(schema.check(empty).valid, true);
+    assert.strictEqual(schema.check(foreign).valid, true);
+    assert.strictEqual(schema.check({ unexpected: 1 }).valid, false);
+  }
+  for (const key of ['number', { type: 'boolean' }, { array: 'string' }]) {
+    assert.throws(() => Schema.from({ ...def, key }), TypeError);
+  }
+});
+
+test('Collections: validators receive paths and keep sibling errors', () => {
+  const seen = [];
+  const key = (name, path) => {
+    seen.push(path);
+    if (name === 'bad') throw new Error('invalid key');
+    return true;
+  };
+  const value = {
+    type: 'scalar',
+    validate(item, path) {
+      seen.push(path);
+      if (item === 0) throw new Error('zero');
+      return item > 0 || 'negative';
+    },
+  };
+  const rows = { type: 'object', key, value: { array: value } };
+  const schema = Schema.from({ rows });
+  const data = { rows: { bad: [], ok: [0, -1] } };
+  const result = schema.check(data, 'input');
+  assert.deepStrictEqual(result.errors, [
+    'Field "input.rows.bad" validation failed Error: invalid key',
+    'Field "input.rows.ok[0]" validation failed Error: zero',
+    'Field "input.rows.ok[1]" negative',
+  ]);
+  assert.deepStrictEqual(seen, [
+    'input.rows.bad',
+    'input.rows.ok',
+    'input.rows.ok[0]',
+    'input.rows.ok[1]',
+  ]);
+});

@@ -80,9 +80,11 @@ console.log(result.errors);
 // ['Field "members[1].name" is required']
 ```
 
-- Fields are required by default. Use `'note?': 'string'`, `note: '?string'`
-  or `note: { type: 'string', required: false }` for optional fields. These
-  also accept `null` and `undefined`.
+- A record checks its own fields. Inherited values cannot satisfy a
+  required field. Undeclared own enumerable string keys are rejected at
+  every level, including `constructor`, `toString` and `__proto__`.
+  Records and object dictionaries accept objects from other VM contexts
+  and objects with a null prototype. Arrays need an array declaration.
 - Required collections may be empty. Use `length: { min: 1 }` to require
   entries. A number sets the maximum, and `[min, max]` sets both bounds.
   Bounds are inclusive. Arrays and strings use their length, sets and maps
@@ -90,6 +92,75 @@ console.log(result.errors);
 - A field validator receives `(value, path)`. Return `true`, `null` or
   `undefined` for success. Return `false`, a message or an array of messages
   to report errors. Type mismatches skip the field validator.
+
+### Optional and nullable fields
+
+`required` controls presence and explicit `undefined`. Set `nullable` to
+control `null` independently. An optional field accepts explicit
+`undefined` just like an omitted field. Accepted nulls and omitted values
+skip validation.
+
+| Field declaration                           | May omit | Accepts `undefined` | Accepts `null` |
+| ------------------------------------------- | -------- | ------------------- | -------------- |
+| `n: 'number'`                               | No       | No                  | No             |
+| `'n?': { type: 'number', nullable: false }` | Yes      | Yes                 | No             |
+| `n: { type: 'number', nullable: true }`     | No       | No                  | Yes            |
+| `'n?': { type: 'number', nullable: true }`  | Yes      | Yes                 | Yes            |
+
+Without an explicit `nullable`, existing optional forms such as `'?number'`,
+`'n?': 'number'` and `{ type: 'number', required: false }` still accept both
+`null` and `undefined`. The same rules apply to root schemas, nested
+`{ schema: fields }` declarations and collection items. Generated TypeScript
+includes `| undefined` on optional fields for `exactOptionalPropertyTypes`.
+
+### Object dictionaries and scalar types
+
+```js
+const { Schema } = require('metaschema');
+
+const name = (key) => /^[^./]+$/.test(key) || 'invalid name';
+const duration = { type: 'integer', min: 0, max: 2147483647, nullable: false };
+const methods = {
+  type: 'object',
+  key: name,
+  value: { 'timeout?': duration },
+};
+const services = Schema.from({
+  units: { type: 'object', key: name, value: { methods } },
+});
+
+const send = { timeout: null };
+const data = { units: { chat: { methods: { send } } } };
+console.log(services.check(data, 'services').errors);
+// ['Field "services.units.chat.methods.send.timeout" must not be null']
+
+const handlers = Schema.from({
+  type: 'object',
+  key: { type: 'string', length: [1, 64] },
+  value: 'callable',
+  length: { min: 1, max: 100 },
+});
+```
+
+Use `key: 'string'` for unrestricted keys, a validator receiving
+`(key, path)` for application rules, or a scalar declaration such as
+`{ enum: ['read', 'write'] }`. The key and value share the entry path.
+For checked names, the path quotes keys containing dots, e.g.
+`units["chat.v2"]`. Empty dictionaries are valid by default. Set
+`length: { min: 1 }` to require entries. An upper bound of zero allows
+only an empty dictionary.
+
+- `integer` uses `Number.isInteger()`. Optional `min` and `max` bounds
+  are inclusive integers. For example, a port uses
+  `{ type: 'integer', min: 0, max: 65535 }`.
+- `callable` checks `typeof value === 'function'`, including across VM
+  contexts. TypeScript represents these scalars as `number` and `Function`.
+- For a reusable custom check, use a field such as
+  `{ type: 'scalar', validate: (value) => value instanceof Date }`.
+  The validator receives a non-null value and its full path. TypeScript
+  uses `NonNullable<unknown>` for the underlying value. Prefer a built-in
+  type with `validate` when it describes the input more precisely.
+  A named model scalar can also provide just `kind: 'scalar'` and `checkType`.
 
 ### Schema Constructor
 

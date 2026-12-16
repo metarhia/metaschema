@@ -2,8 +2,9 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert');
+const vm = require('node:vm');
 
-const { Schema } = require('../metaschema.js');
+const { Model, Schema } = require('../metaschema.js');
 
 test('Scalars: kind', () => {
   const schema = Schema.from('string');
@@ -130,4 +131,88 @@ test('Scalars: check null value', () => {
 
   const obj2 = { field1: 'due', field2: null };
   assert.strictEqual(schema.check(obj2).valid, false);
+});
+
+test('Scalars: inclusive integer bounds and invalid definitions', () => {
+  const integer = Schema.from('integer');
+  for (const value of [NaN, Infinity, -Infinity, 0.5, '0', 0n, null]) {
+    assert.strictEqual(integer.check(value).valid, false);
+  }
+  for (const [min, max] of [
+    [1, 10],
+    [0, 0],
+    [0, 65535],
+    [0, 2147483647],
+  ]) {
+    const schema = Schema.from({ type: 'integer', min, max });
+    for (const n of [min, max]) assert.strictEqual(schema.check(n).valid, true);
+    for (const n of [min - 1, max + 1]) {
+      assert.strictEqual(schema.check(n).valid, false);
+    }
+  }
+  const queue = Schema.from({
+    concurrency: { type: 'integer', min: 1 },
+    size: { type: 'integer', min: 0 },
+    offset: { type: 'integer', max: 0 },
+  });
+  assert.strictEqual(
+    queue.check({ concurrency: 1, size: 0, offset: -1 }).valid,
+    true,
+  );
+  assert.strictEqual(
+    queue.check({ concurrency: 0, size: -1, offset: 1 }).errors.length,
+    3,
+  );
+  for (const bounds of [
+    { min: 3, max: 1 },
+    { min: NaN },
+    { max: Infinity },
+    { min: 1.5 },
+    { max: '0' },
+  ]) {
+    assert.throws(() => Schema.from({ type: 'integer', ...bounds }), TypeError);
+  }
+});
+
+test('Scalars: callable accepts functions across realms', () => {
+  const schema = Schema.from('callable');
+  for (const value of [
+    () => {},
+    vm.runInNewContext('async () => 1'),
+    class {},
+  ]) {
+    assert.strictEqual(schema.check(value).valid, true);
+  }
+  for (const value of [null, {}, { call() {} }, 'function']) {
+    assert.strictEqual(schema.check(value).valid, false);
+  }
+  assert.strictEqual(schema.toInterface('Handler'), 'type Handler = Function;');
+});
+
+test('Scalars: reusable custom validation without a model', () => {
+  const key = Object.freeze({
+    type: 'scalar',
+    validate: (value) => value.type === 'public' || 'expected a public key',
+  });
+  const schema = Schema.from({ keys: { array: key } });
+  assert.strictEqual(schema.check({ keys: [{ type: 'public' }] }).valid, true);
+  assert.deepStrictEqual(schema.check({ keys: [0, null] }, 'policy').errors, [
+    'Field "policy.keys[0]" expected a public key',
+    'Field "policy.keys[1]" expected a value',
+  ]);
+  assert.throws(() => Schema.from('scalar'), TypeError);
+});
+
+test('Scalars: new type names preserve record fields and model types', () => {
+  for (const name of ['callable', 'integer', 'scalar']) {
+    const schema = Schema.from({ [name]: 'boolean' });
+    assert.strictEqual(schema.check({ [name]: false }).valid, true);
+  }
+  const model = new Model({
+    callable: { kind: 'scalar', checkType: (value) => value === 'special' },
+    integer: { js: 'string' },
+  });
+  const schema = Schema.from({ handler: 'callable', id: 'integer' }, [model]);
+  assert.strictEqual(schema.check({ handler: 'special', id: 'a' }).valid, true);
+  assert.strictEqual(schema.check({ handler: () => 0, id: 1 }).valid, false);
 });
