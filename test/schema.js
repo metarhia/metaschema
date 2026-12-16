@@ -640,3 +640,18 @@ test('Schema: validate option must be a function', () => {
   const record = Schema.from({ name: 'string', validate: 'string' });
   assert.strictEqual(record.check({ name: 'a', validate: 'b' }).valid, true);
 });
+
+test('Schema: validator of a root wrapper over another schema', () => {
+  const validate = (value) => (value === 'bad' ? 'is rejected' : null);
+  const text = Schema.from({ schema: Schema.from('string'), validate });
+  assert.strictEqual(text.check('good').valid, true);
+  assert.deepStrictEqual(text.check('bad', 'text').errors, [
+    'Field "text" is rejected',
+  ]);
+
+  const inner = Schema.from({ name: 'string', validate: () => 'inner' });
+  const outer = Schema.from({ schema: inner, validate: () => 'outer' });
+  const { errors } = outer.check({ name: 'a' }, 'user');
+  assert.deepStrictEqual(errors, ['Field "user" outer', 'Field "user" inner']);
+  assert.strictEqual(inner.check({ name: 'a' }).errors.length, 1);
+});
