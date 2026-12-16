@@ -28,20 +28,26 @@
   },
   "main": "metaschema.js",
   "browser": {
-    "./metaschema.js": "./dist.js"
+    "./metaschema.js": "./metaschema.mjs",
+    "./metautil.js": "metautil/metautil.mjs"
   },
   "types": "metaschema.d.ts",
   "files": [
     "lib/",
+    "build.json",
     "dist.js",
+    "metautil.js",
+    "metaschema.mjs",
+    "metaschema.d.mts",
     "metaschema.d.ts"
   ],
   "readmeFilename": "README.md",
   "scripts": {
+    "build": "node scripts/build.js",
     "test": "npm run lint && npm run types && node --test",
     "types": "tsc -p tsconfig.json",
-    "lint": "eslint . && prettier -c \"**/*.js\" \"**/*.json\" \"**/*.md\" \"**/*.ts\"",
-    "fix": "eslint . --fix && prettier --write \"**/*.js\" \"**/*.json\" \"**/*.md\" \"**/*.ts\""
+    "lint": "eslint . && prettier -c \"**/*.js\" \"**/*.json\" \"**/*.md\" \"**/*.{ts,mts}\"",
+    "fix": "eslint . --fix && prettier --write \"**/*.js\" \"**/*.json\" \"**/*.md\" \"**/*.{ts,mts}\""
   },
   "engines": {
     "node": ">=18"
@@ -56,6 +62,7 @@
     "@types/node": "^26.6.12",
     "eslint": "^10.17.0",
     "eslint-config-metarhia": "^10.0.1",
+    "metarhia-build": "^0.0.3",
     "prettier": "^3.10.3",
     "typescript": "^7.0.2"
   }
