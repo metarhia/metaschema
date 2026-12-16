@@ -20,6 +20,13 @@
 
 ### Improvements
 
+- Add `nullable` for independent control of null and field presence.
+  Optional declarations still accept explicit `undefined`, including in
+  generated TypeScript with `exactOptionalPropertyTypes`.
+- Validate object dictionary keys with predicates or scalar declarations.
+  Report entry paths and check size bounds in a single enumeration.
+- Add `callable`, bounded `integer` and custom `scalar` declarations.
+  Named scalar types can omit `construct()`.
 - Compile field lists once and share one result across each validation.
 - Accept frozen schema definitions and native maps and sets from other
   JavaScript contexts. Check size bounds, including zero, on collections.

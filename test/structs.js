@@ -2,6 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert');
+const vm = require('node:vm');
 
 const { Schema } = require('../metaschema.js');
 
@@ -275,5 +276,41 @@ test('Structs: reject invalid nested input before custom validation', () => {
   });
   assert.deepStrictEqual(schema.check({ child: null }).errors, [
     'Field "child" expected an object',
+  ]);
+});
+
+test('Structs: prototype names are ordinary own fields in any realm', () => {
+  const names = Object.getOwnPropertyNames(Object.prototype);
+  const record = Object.create(null);
+  const shape = Object.create(null);
+  for (const name of names) {
+    record[name] = 1;
+    shape[name] = 'integer';
+  }
+  const schema = Schema.from({ nested: shape });
+  const foreign = vm.runInNewContext('JSON.parse(json)', {
+    json: JSON.stringify(record),
+  });
+  for (const nested of [record, foreign]) {
+    assert.strictEqual(schema.check({ nested }).valid, true);
+    const empty = Schema.from({ nested: {} });
+    assert.deepStrictEqual(
+      empty.check({ nested }).errors,
+      names.map((name) => `Field "nested.${name}" is not expected`),
+    );
+  }
+  const inherited = Object.create(record);
+  assert.strictEqual(
+    schema.check({ nested: inherited }).errors.length,
+    names.length,
+  );
+  const taggedArray = Object.assign([], { [Symbol.toStringTag]: 'Object' });
+  assert.strictEqual(Schema.from({}).check(taggedArray).valid, false);
+});
+
+test('Structs: nested validator is not a declared data field', () => {
+  const schema = Schema.from({ child: { validate: () => true } });
+  assert.deepStrictEqual(schema.check({ child: { validate: 0 } }).errors, [
+    'Field "child.validate" is not expected',
   ]);
 });

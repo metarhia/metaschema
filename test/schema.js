@@ -43,7 +43,7 @@ test('Schema: generate ts interface', () => {
   const expected = `interface Company {
   name: string;
   addressesId: string[];
-  companyId?: string | null;\n}`;
+  companyId?: string | null | undefined;\n}`;
 
   const schema = new Schema('Company', raw);
   const iface = schema.toInterface();
@@ -449,7 +449,7 @@ test('Schema: types for nested fields, aliases and collections', () => {
   location: { latitude: number; longitude: number; };
   flags: Set<boolean>;
   lookup: Map<string, Array<bigint>>;
-  pair: [string, (number | null)?];
+  pair: [string, (number | null | undefined)?];
 }`,
   );
   const id = Schema.from('bigint');
@@ -484,7 +484,7 @@ test('Schema: TypeScript preserves nullable fields and array items', () => {
   assert.strictEqual(
     schema.toInterface(),
     `interface Schema {
-  tags?: Array<string | null | undefined> | null;
+  tags?: Array<string | null | undefined> | null | undefined;
 }`,
   );
   const id = Schema.from('?bigint');
@@ -492,4 +492,127 @@ test('Schema: TypeScript preserves nullable fields and array items', () => {
     id.toInterface('Id'),
     'type Id = bigint | null | undefined;',
   );
+});
+
+test('Schema: presence, undefined and null match TypeScript', () => {
+  const schema = Schema.from({
+    id: 'number',
+    'count?': { type: 'number', nullable: false },
+    price: { type: 'number', nullable: true },
+    fee: { type: 'number', required: false, nullable: true },
+    legacy: '?number',
+  });
+  const valid = { id: 1, price: null };
+  assert.strictEqual(schema.check(valid).valid, true);
+  for (const value of [undefined, 0, 1]) {
+    const data = { ...valid, count: value, fee: value, legacy: value };
+    assert.strictEqual(schema.check(data).valid, true);
+  }
+  const data = { ...valid, fee: null, legacy: null };
+  assert.strictEqual(schema.check(data).valid, true);
+  assert.deepStrictEqual(schema.check({ ...data, count: null }).errors, [
+    'Field "count" must not be null',
+  ]);
+  assert.deepStrictEqual(schema.check({}).errors, [
+    'Field "id" is required',
+    'Field "price" is required',
+  ]);
+  for (const id of [undefined, null]) {
+    assert.strictEqual(schema.check({ ...valid, id }).valid, false);
+  }
+  assert.strictEqual(schema.check({ id: 1, price: undefined }).valid, false);
+  assert.strictEqual(
+    schema.toInterface('Item'),
+    `interface Item {
+  id: number;
+  count?: number | undefined;
+  price: number | null;
+  fee?: number | null | undefined;
+  legacy?: number | null | undefined;
+}`,
+  );
+});
+
+test('Schema: nullable roots, nested schemas and collection items', () => {
+  const point = Schema.from({ schema: { x: 'number' }, nullable: true });
+  assert.strictEqual(point.check(null).valid, true);
+  assert.strictEqual(point.check(undefined).valid, false);
+  assert.strictEqual(
+    point.toInterface('Point'),
+    'type Point = {\n  x: number;\n} | null;',
+  );
+  const strict = { type: '?integer', nullable: false };
+  const schema = Schema.from({
+    origin: point,
+    points: { array: { schema: point } },
+    pair: [{ type: 'string', nullable: true }, strict],
+    'option?': { schema: point, nullable: false },
+  });
+  const valid = { origin: null, points: [null, { x: 0 }], pair: [null] };
+  assert.strictEqual(schema.check(valid).valid, true);
+  const data = { ...valid, pair: [null, null], option: null };
+  assert.deepStrictEqual(schema.check(data).errors, [
+    'Field "pair[1]" must not be null',
+    'Field "option" must not be null',
+  ]);
+  assert.strictEqual(
+    schema.toInterface(),
+    `interface Schema {
+  origin: { x: number; } | null;
+  points: Array<{ x: number; } | null>;
+  pair: [string | null, (number | undefined)?];
+  option?: { x: number; } | undefined;
+}`,
+  );
+  const root = Schema.from(strict);
+  assert.strictEqual(root.check(undefined).valid, true);
+  assert.strictEqual(root.check(null).valid, false);
+  assert.strictEqual(
+    root.toInterface('Count'),
+    'type Count = number | undefined;',
+  );
+  assert.throws(() => Schema.from({ type: 'number', nullable: 1 }), TypeError);
+  assert.throws(
+    () => Schema.from({ k: { array: 'number', nullable: 'no' } }),
+    TypeError,
+  );
+});
+
+test('Schema: a required wrapper over a reusable optional value', () => {
+  const optional = Schema.from('?number');
+  const legacy = { schema: optional, required: true };
+  const strict = { ...legacy, nullable: false };
+  const schema = Schema.from({ legacy, strict });
+  assert.strictEqual(schema.check({ strict: 1 }).valid, false);
+  for (const value of [null, undefined]) {
+    assert.strictEqual(schema.check({ legacy: value, strict: 1 }).valid, true);
+    assert.strictEqual(schema.check({ legacy: 1, strict: value }).valid, false);
+  }
+  assert.strictEqual(
+    schema.toInterface(),
+    `interface Schema {
+  legacy: number | null | undefined;
+  strict: number;
+}`,
+  );
+  assert.strictEqual(
+    Schema.from(legacy).toInterface('Maybe'),
+    'type Maybe = number | null | undefined;',
+  );
+  assert.strictEqual(
+    Schema.from(strict).toInterface('Count'),
+    'type Count = number;',
+  );
+});
+
+test('Schema: explicit nullability also controls enum values', () => {
+  const choices = Schema.from({ enum: [0, null, undefined] });
+  const legacy = choices.toInterface('Option');
+  assert.strictEqual(legacy, 'type Option = 0 | null | undefined;');
+  const strict = Schema.from({ schema: choices, nullable: false });
+  assert.strictEqual(strict.toInterface('Option'), 'type Option = 0;');
+  for (const value of [null, undefined]) {
+    assert.strictEqual(choices.check(value).valid, true);
+    assert.strictEqual(strict.check(value).valid, false);
+  }
 });

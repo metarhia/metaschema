@@ -30,7 +30,58 @@ export interface ValidationResult {
   errors: string[];
 }
 
-export type Definition = string | object;
+export type Validator<T = unknown> = (
+  value: T,
+  path: string,
+) =>
+  | boolean
+  | string
+  | Error
+  | readonly (string | Error)[]
+  | ValidationResult
+  | null
+  | undefined;
+
+export interface FieldOptions {
+  /** Optional fields also accept explicit undefined. */
+  required?: boolean;
+  /** Defaults to true for optional fields and false for required fields. */
+  nullable?: boolean;
+}
+
+export interface IntegerDefinition extends FieldOptions {
+  type: 'integer' | '?integer';
+  min?: number;
+  max?: number;
+  validate?: Validator<number>;
+}
+
+export interface CallableDefinition extends FieldOptions {
+  type: 'callable' | '?callable';
+  validate?: Validator<Function>;
+}
+
+export interface ScalarDefinition extends FieldOptions {
+  type: 'scalar' | '?scalar';
+  validate: Validator;
+}
+
+export interface ObjectDefinition extends FieldOptions {
+  type: 'object' | '?object';
+  key: Validator<string> | Definition;
+  value: Definition;
+  length?: number | readonly [number, number?] | { min?: number; max?: number };
+  validate?: Validator<Record<string, unknown>>;
+}
+
+export type Definition =
+  | string
+  | IntegerDefinition
+  | CallableDefinition
+  | ScalarDefinition
+  | ObjectDefinition
+  | { readonly [field: string]: Definition }
+  | object;
 
 export interface SchemaType {
   readonly type: string;
@@ -66,6 +117,7 @@ export class Schema {
   static extractSchema(def: unknown): Schema | null;
 
   required: boolean;
+  nullable: boolean | undefined;
   kind: Kind;
   scope: Scope;
   store: Store;
